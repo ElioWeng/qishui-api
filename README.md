@@ -159,6 +159,31 @@ npm run smoke:live
 
 `npm test` 是本地单元测试，不访问上游。`npm run smoke:live` 会访问汽水上游接口，用于确认当前网络环境下的真实可用性。
 
+## 部署到 Vercel
+
+本仓库自带一层薄薄的 Vercel 包装（`api/index.js` + `vercel.json`），只做部署适配，不改上游业务路由：
+
+- `api/index.js`：Serverless 入口。首次调用时调一次 `constructServer()` 建 Express app 并缓存（同一函数实例冷启动后复用）；导出显式 handler `(req, res) => ...`，先做 token 鉴权，再把请求交给 app。
+- `vercel.json`：全部路径 rewrite 到 `/api/index`（qishui-api 的路由都在根路径，如 `/song/detail`）；`functions.includeFiles` 显式包含 `module/**`、`src/**`、`package.json`——`module/*.js` 是 `server.js` 在运行时用 `readdir` + 动态 `require` 注册的，Vercel 的文件追踪（NFT）无法静态追到，不显式包含线上会读不到路由；`maxDuration` 设为 300 秒（Vercel Hobby 计划的上限与默认值，上游自身请求超时默认 15 秒，300 秒只是上限、留足余量）。
+
+部署方式：在 Vercel 新建项目，导入本仓库（fork），框架选 Other，Root Directory 为仓库根目录，无需 Build Command。部署后所有接口都在部署域名根路径下，例如 `https://<项目>.vercel.app/song/detail?track_id=...`。
+
+环境变量（在 Vercel 项目 Settings → Environment Variables 里设置，不要写进仓库）：
+
+| 变量 | 必填 | 说明 |
+| --- | --- | --- |
+| `QISHUI_API_TOKEN` | 建议设置 | 防滥用鉴权 token。设了值后，所有请求（包括 `/health`，OPTIONS 预检除外）都必须带请求头 `X-Qishui-Token: <该值>`，否则回 401；不设则全部放行（本地开发不受影响）。**只在 Vercel 控制台设置，不要提交任何真实 token 值。** |
+| `CORS_ALLOW_ORIGIN` | 否 | 允许跨域的 Origin，多个用逗号分隔；默认 `*`（见 `.env.example`）。 |
+| 其他 `QISHUI_*` | 否 | 见 `.env.example`（上游超时、域名、签名 header 等）。 |
+
+本地验证包装层（不依赖 Vercel）：
+
+```bash
+node /tmp/verify-vercel-wrapper.js   # 临时脚本，验证完删除，不提交
+```
+
+该脚本直接加载 `api/index.js` 的 handler，用模拟 req/res 验证：未设 `QISHUI_API_TOKEN` 时放行、设了之后无头/错头回 401、对头放行、真实曲目链路 `/song/detail` 回 `code 0`。
+
 ## 已知边界
 
 - 下载/解密能力涉及版权和合规风险，本项目仅供个人学习交流使用，商用风险自己承担。
