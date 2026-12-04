@@ -176,13 +176,17 @@ npm run smoke:live
 | `CORS_ALLOW_ORIGIN` | 否 | 允许跨域的 Origin，多个用逗号分隔；默认 `*`（见 `.env.example`）。 |
 | 其他 `QISHUI_*` | 否 | 见 `.env.example`（上游超时、域名、签名 header 等）。 |
 
-本地验证包装层（不依赖 Vercel）：
+验证包装层（部署后，`<项目>` 换成 Vercel 项目域名）：
 
 ```bash
-node /tmp/verify-vercel-wrapper.js   # 临时脚本，验证完删除，不提交
+curl -s https://<项目>.vercel.app/health
+# 设了 QISHUI_API_TOKEN 时，无头回 401，对头放行：
+curl -s -H 'X-Qishui-Token: <token>' 'https://<项目>.vercel.app/song/detail?track_id=6817324313184569345'
+# 浏览器直调的预检应放行，并允许 X-Qishui-Token：
+curl -s -i -X OPTIONS -H 'Origin: https://example.com' -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: X-Qishui-Token' https://<项目>.vercel.app/song/detail
 ```
 
-该脚本直接加载 `api/index.js` 的 handler，用模拟 req/res 验证：未设 `QISHUI_API_TOKEN` 时放行、设了之后无头/错头回 401、对头放行、真实曲目链路 `/song/detail` 回 `code 0`。
+本地 `npm test` 只覆盖被包装的上游应用（不访问上游），不覆盖包装层本身。
 
 ## 已知边界
 
